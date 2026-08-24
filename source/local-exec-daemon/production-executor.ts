@@ -11,7 +11,9 @@ import type {
   LocalExecExecutorOutput,
 } from "../host/local-exec/local-exec-provider.js";
 import { backgroundShellExecutorResource } from "../packages/agent-exec/background-shell.js";
+import { computerUseExecutorResource } from "../packages/agent-exec/computer-use.js";
 import { SimpleControlledExecManager } from "../packages/agent-exec/controlled.js";
+import { createDisplayBackedComputerUseExecutor } from "../packages/computer-use-exec/index.js";
 import {
   ExecClientControlMessage,
   ExecClientMessage,
@@ -135,7 +137,7 @@ export interface ProductionLocalExecRuntime<
 > {
   /**
    * This builder must register the shipped shell-stream, background-shell,
-   * read, and list resources and return SimpleControlledExecManager.
+   * read, list, and computer-use resources and return SimpleControlledExecManager.
    */
   readonly managerRuntime: LocalExecManagerRuntime<Manager>;
   readonly codec: ProductionExecCodec<ServerMessage, ClientMessage, ClientControlMessage, ServerControlMessage>;
@@ -326,6 +328,7 @@ export function createDefaultProductionLocalExecExecutor(options: {
           return lsExecutor.execute(ctx, args);
         },
       });
+      registry.register(computerUseExecutorResource, createDisplayBackedComputerUseExecutor());
       return SimpleControlledExecManager.fromResources(registry);
     },
   };

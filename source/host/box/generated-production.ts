@@ -1,6 +1,7 @@
 import type { Transport } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-node";
 import { computerUseExecutorResource } from "../../packages/agent-exec/computer-use.js";
+import { createDisplayBackedComputerUseExecutor } from "../../packages/computer-use-exec/index.js";
 import {
   CombinedResourceAccessor,
   RemoteResourceAccessor,
@@ -18,9 +19,6 @@ import {
 } from "../../packages/proto/generated/agent/v1/control_service_pb.js";
 import { ControlService } from "../../packages/proto/generated/agent/v1/control_service_connect.js";
 import { ExecService } from "../../packages/proto/generated/agent/v1/exec_service_connect.js";
-import {
-  noMonitorComputerUseExecutor
-} from "../ports/box.js";
 import type {
   BoxEnvironmentControlClient
 } from "./box-env.js";
@@ -157,7 +155,8 @@ export type ProductionGeneratedBoxAccessor =
  * - host-main.cjs:614162-614180, 614379-614436 (client factory + Control RPCs)
  * - host-main.cjs:614663-614725 (Exec service/client/resource accessor)
  * - host-main.cjs:614929-614938 (protected read overlay)
- * - host-main.cjs:615411-615416 (no-monitor computer-use overlay)
+ * - host-main.cjs:615411-615416 (no-monitor computer-use overlay; reconstruct
+ *   registers a local X11 pixel executor instead of the throw-stub)
  */
 export function createProductionBoxGeneratedPorts<
   Transport,
@@ -222,7 +221,7 @@ export function createProductionBoxGeneratedPorts<
 
     withNoMonitorComputerUse(accessor): ProductionGeneratedBoxAccessor {
       return new CombinedResourceAccessor(accessor, [
-        resourceEntry(computerUseExecutorResource, noMonitorComputerUseExecutor)
+        resourceEntry(computerUseExecutorResource, createDisplayBackedComputerUseExecutor())
       ]);
     }
   };

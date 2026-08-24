@@ -24,6 +24,8 @@ import {
   type ExecServerMessage,
 } from "../packages/proto/generated/agent/v1/exec_pb.js";
 import { ExecStreamElement } from "../packages/proto/generated/agent/v1/exec_service_pb.js";
+import type { ComputerUseArgs } from "../packages/proto/generated/agent/v1/computer_use_tool_pb.js";
+import { executeComputerUseForDisplay, readDisplayHeader } from "../packages/computer-use-exec/index.js";
 import {
   BackgroundShellSpawnError,
   BackgroundShellSpawnResult,
@@ -82,6 +84,11 @@ export const BOX_EXEC_DAEMON_PORT = 1337;
 export const BOX_EXEC_DAEMON_AUTH_TOKEN = "local";
 export const BOX_TERMINAL_VIRTUAL_PREFIX = "/root/.cursor/projects/workspace/terminals/";
 
+export type ComputerUseHandler = (
+  args: ComputerUseArgs,
+  displayHeader: string | undefined,
+) => Promise<import("../packages/proto/generated/agent/v1/computer_use_tool_pb.js").ComputerUseResult>;
+
 export interface BoxExecDaemonOptions {
   readonly host?: string;
   readonly port?: number;
@@ -89,6 +96,7 @@ export interface BoxExecDaemonOptions {
   readonly workspaceRoot: string;
   readonly terminalsDirectory?: string;
   readonly environment?: NodeJS.ProcessEnv;
+  readonly computerUse?: ComputerUseHandler;
 }
 
 export interface BoxExecDaemonHandle {
@@ -168,10 +176,20 @@ class BoxExecRuntime {
   readonly #environment: NodeJS.ProcessEnv;
   readonly #foreground = new Set<ChildProcessWithoutNullStreams>();
   readonly #background = new Map<number, BackgroundProcess>();
+  readonly #computerUse: ComputerUseHandler;
   #nextShellId = 1;
 
-  constructor(readonly workspaceRoot: string, readonly terminalsDirectory: string, environment: NodeJS.ProcessEnv) {
+  constructor(
+    readonly workspaceRoot: string,
+    readonly terminalsDirectory: string,
+    environment: NodeJS.ProcessEnv,
+    computerUse?: ComputerUseHandler,
+  ) {
     this.#environment = { ...environment };
+    this.#computerUse = computerUse ?? ((args, displayHeader) => executeComputerUseForDisplay(args, {
+      ...(displayHeader == null ? {} : { displayHeader }),
+      env: this.#environment,
+    }));
   }
 
   applyEnvironment(request: UpdateEnvironmentVariablesRequest): { applied: number; removed: number } {
@@ -216,7 +234,11 @@ class BoxExecRuntime {
     throw new PathRejectedError(`Resolved path escapes configured roots: ${requested}`);
   }
 
-  async *execute(request: ExecServerMessage, signal: AbortSignal): AsyncGenerator<ExecStreamElement> {
+  async *execute(
+    request: ExecServerMessage,
+    signal: AbortSignal,
+    headers?: { get(name: string): string | null },
+  ): AsyncGenerator<ExecStreamElement> {
     try {
       switch (request.message.case) {
         case "readArgs":
@@ -241,6 +263,12 @@ class BoxExecRuntime {
           break;
         case "writeShellStdinArgs":
           yield client(request.id, request.execId, { case: "writeShellStdinResult", value: await this.writeStdin(request.message.value) });
+          break;
+        case "computerUseArgs":
+          yield client(request.id, request.execId, {
+            case: "computerUseResult",
+            value: await this.#computerUse(request.message.value, readDisplayHeader(headers)),
+          });
           break;
         default:
           yield thrown(request.id, `Unsupported ExecServerMessage case: ${request.message.case ?? "unset"}`, "BOX_EXEC_UNSUPPORTED");
@@ -462,16 +490,21 @@ export async function startBoxExecDaemon(options: BoxExecDaemonOptions): Promise
   await stat(workspaceRoot).then(info => {
     if (!info.isDirectory()) throw new Error(`workspaceRoot is not a directory: ${workspaceRoot}`);
   });
-  const runtime = new BoxExecRuntime(workspaceRoot, terminalsDirectory, options.environment ?? process.env);
+  const runtime = new BoxExecRuntime(
+    workspaceRoot,
+    terminalsDirectory,
+    options.environment ?? process.env,
+    options.computerUse,
+  );
   const adapter = connectNodeAdapter({
     routes(router) {
       router.service(BoxControlService, {
         ping: async () => new PingResponse(),
-        getCapabilities: async () => new GetCapabilitiesResponse({ computerUseSupported: false, installPluginArtifactSupported: false }),
+        getCapabilities: async () => new GetCapabilitiesResponse({ computerUseSupported: true, installPluginArtifactSupported: false }),
         updateEnvironmentVariables: async request => new UpdateEnvironmentVariablesResponse(runtime.applyEnvironment(request)),
         loadMcpServers: async () => new LoadMcpServersResponse(),
       });
-      router.service(BoxExecService, { exec: (request, context) => runtime.execute(request, context.signal) });
+      router.service(BoxExecService, { exec: (request, context) => runtime.execute(request, context.signal, context.requestHeader) });
     },
   });
   let readyState = false;

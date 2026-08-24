@@ -68,9 +68,10 @@ export interface ProductionBoxProviderOptions<
   readonly authToken?: string;
   /**
    * The shipped co-resident image owns fork desktops and the 1339 router. The
-   * reconstructed standalone exec daemon intentionally does not advertise
-   * those absent capabilities, so agents use its authenticated primary
-   * accessor instead of attempting /usr/local/bin/start-window.
+   * reconstructed standalone exec daemon still has no 1339 fork router, so
+   * agents use its authenticated primary accessor instead of attempting
+   * /usr/local/bin/start-window. Computer-use now runs against that primary
+   * display via ExecService / the local X11 pixel executor.
    */
   readonly sharedDesktop?: boolean;
 }
