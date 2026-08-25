@@ -115,6 +115,28 @@ The container:
 Docker Desktop, or another compatible local Docker daemon, must be running.
 Remote mode remains the default.
 
+### Fetch Cloud harness
+
+This reconstruct **is** Fetch Cloud's engine. Point the Fetch iOS client at
+`http://127.0.0.1:8787`. Hermes Agent and cua-driver are not used here.
+
+The control plane lives in `source/fetch-cloud/`. One paid account maps to one
+local machine; each bot is a Grok Bot virtual screen (`DISPLAY=:N`) with the
+documented VNC / exec / noVNC ports. GUI turns emit Fetch `computer_use` Watch
+SSE frames and capture pixels through the X11 executor in
+`source/packages/computer-use-exec/`.
+
+```sh
+npm run fetch-cloud
+```
+
+Auth is `Authorization: Bearer dev:<clerkUserId>` (paid `cloud_29`) or
+`Bearer unpaid:<clerkUserId>` (HTTP 402). Turns stream `text/event-stream`
+frames: one `data: ` JSON object, then a blank line.
+
+NOTICE.md still applies: this is an unofficial reconstruction, not Anysphere
+source, and it is not a substitute for a licensed Cursor/Grok Bot distribution.
+
 ## Requirements
 
 - macOS on Apple Silicon
@@ -188,6 +210,8 @@ The main source areas are:
 - `source/node-agent-coordinator/` — transcript routing, streaming activity,
   reactions, and the routed MCP bridge;
 - `source/shared/` — shared contracts, settings, protocol, and provider helpers;
+- `source/fetch-cloud/` — Fetch iOS HTTP/SSE control plane on this reconstruct;
+- `source/packages/computer-use-exec/` — X11 pixel executor for Computer / Screenshot;
 - `frontend/` — readable React/TypeScript renderer reconstruction and design
   workspace;
 - `scripts/` — bootstrap, compilation, renderer patching, packaging, signing,
@@ -207,6 +231,7 @@ npm run package           # build, sign, and verify the macOS app
 npm run verify            # verify an existing packaged app
 npm run smoke             # bounded native smoke check
 npm run publication:check # prove a fresh-history export is lossless
+npm run fetch-cloud       # Fetch iOS control plane on :8787
 ```
 
 Generated directories including `.cache`, `.build`, `dist`, `src/app/dist`,
